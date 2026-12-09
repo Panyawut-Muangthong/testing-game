@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ปกป้องบ้านจากฝูงซอมบี (Zombie Home Defense)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body class="bg-slate-950 text-slate-100 antialiased">
+  <!-- Screen Reader Live Announcer -->
+  <div id="sr-announcer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+
+  <div id="game-container">
+    <!-- Top Header HUD -->
+    <header class="shrink-0 bg-slate-900/95 border-b border-slate-700/80 px-3 py-2 z-20 shadow-lg">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <!-- Left: Day & Base Status -->
+        <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+          <div class="bg-amber-500/15 border border-amber-500/40 rounded-lg px-2.5 py-1 flex items-center gap-1.5">
+            <span class="text-amber-400 text-xs sm:text-sm font-semibold">วันที่</span>
+            <span id="hud-day" class="text-amber-300 text-base sm:text-lg font-extrabold leading-none">1</span>
+          </div>
+
+          <!-- House HP -->
+          <div class="bg-slate-800/90 border border-slate-700 rounded-lg px-2.5 py-1 min-w-[115px] sm:min-w-[140px]">
+            <div class="flex items-center justify-between text-[11px] sm:text-xs mb-0.5">
+              <span class="text-rose-300 font-medium">🏠 บ้าน</span>
+              <span class="font-bold text-slate-100">
+                <span id="hud-hp">100</span>/<span id="hud-max-hp">100</span>
+              </span>
+            </div>
+            <div class="w-full h-2 bg-slate-950 rounded-full overflow-hidden">
+              <div id="hud-hp-bar" class="h-full bg-gradient-to-r from-rose-600 to-emerald-500 transition-all duration-200" style="width: 100%"></div>
+            </div>
+          </div>
+
+          <!-- Fence HP -->
+          <div class="bg-slate-800/90 border border-slate-700 rounded-lg px-2.5 py-1 min-w-[105px] sm:min-w-[130px]">
+            <div class="flex items-center justify-between text-[11px] sm:text-xs mb-0.5">
+              <span class="text-sky-300 font-medium">🛡️ รั้ว</span>
+              <span id="hud-fence-text" class="font-bold text-slate-100">0/0</span>
+            </div>
+            <div class="w-full h-2 bg-slate-950 rounded-full overflow-hidden">
+              <div id="hud-fence-bar" class="h-full bg-sky-500 transition-all duration-200" style="width: 0%"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Center/Right: Zombies, Ammo, Weapon, Money, Pause -->
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="bg-slate-800/90 border border-slate-700 rounded-lg px-2.5 py-1 text-xs sm:text-sm flex items-center gap-1.5" title="ซอมบีที่เหลือ">
+            <span>🧟</span>
+            <span class="text-slate-400 hidden md:inline">เหลือ</span>
+            <span id="hud-zombies" class="font-bold text-rose-400">0</span>
+          </div>
+
+          <div class="bg-slate-800/90 border border-slate-700 rounded-lg px-2.5 py-1 text-xs sm:text-sm flex items-center gap-1.5" title="กระสุน">
+            <span>🔸</span>
+            <span id="hud-ammo" class="font-bold text-amber-300">12/12</span>
+          </div>
+
+          <button
+            id="btn-hud-weapon"
+            type="button"
+            aria-label="สลับอาวุธ"
+            aria-keyshortcuts="Q"
+            class="bg-indigo-600/25 hover:bg-indigo-600/40 border border-indigo-400/50 rounded-lg px-2.5 py-1 text-xs sm:text-sm font-semibold text-indigo-200 flex items-center gap-1.5 transition cursor-pointer"
+          >
+            <span id="hud-weapon-name">🔫 ปืนพก</span>
+            <span class="text-[10px] text-indigo-300/80 hidden sm:inline">[Q]</span>
+          </button>
+
+          <div class="bg-emerald-500/15 border border-emerald-500/40 rounded-lg px-2.5 py-1 text-xs sm:text-sm flex items-center gap-1">
+            <span>💰</span>
+            <span id="hud-money" class="font-bold text-emerald-300">0</span>
+          </div>
+
+          <button
+            id="btn-pause"
+            type="button"
+            aria-label="หยุดเกมชั่วคราว"
+            aria-keyshortcuts="P"
+            class="bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-lg px-2.5 py-1 text-xs sm:text-sm font-semibold text-slate-200 transition cursor-pointer"
+          >
+            ⏸️ พัก
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Game Canvas & Overlays -->
+    <main id="canvas-wrapper">
+      <canvas
+        id="gameCanvas"
+        role="application"
+        aria-roledescription="สนามรบ"
+        aria-label="พื้นที่เล่นเกมปกป้องบ้านจากฝูงซอมบี"
+        aria-keyshortcuts="Space"
+      ></canvas>
+
+      <!-- Day / Wave Banner -->
+      <div
+        id="day-banner"
+        class="pointer-events-none hidden absolute top-5 left-1/2 -translate-x-1/2 z-20 bg-slate-900/90 border border-amber-400/60 text-amber-300 px-6 py-2.5 rounded-2xl shadow-2xl text-lg sm:text-2xl font-extrabold tracking-wide text-center"
+      >
+        คืนที่ 1 — ซอมบีกำลังบุก!
+      </div>
+
+      <!-- Start & Main Menu Modal -->
+      <div
+        id="start-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="start-modal-title"
+        class="absolute inset-0 z-30 bg-slate-950/88 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
+      >
+        <div class="w-full max-w-2xl max-h-full bg-slate-900 border border-slate-700/90 rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+          <!-- Title & Tabs -->
+          <div class="px-5 pt-4 pb-3 bg-gradient-to-r from-slate-900 via-slate-800/80 to-slate-900 border-b border-slate-700/80">
+            <div class="flex items-center justify-between gap-2 mb-3">
+              <div>
+                <h1 id="start-modal-title" class="text-xl sm:text-2xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-orange-400 to-rose-400">
+                  🧟 ปกป้องบ้านจากฝูงซอมบี
+                </h1>
+                <p class="text-xs sm:text-sm text-slate-400">Zombie Home Defense • เสียง 3 มิติ &amp; รองรับผู้พิการทางสายตา</p>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <button
+                  id="btn-toggle-tts-start"
+                  type="button"
+                  class="bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-200 transition cursor-pointer"
+                >
+                  🗣️ เสียงพากย์: เปิด
+                </button>
+                <button
+                  id="btn-toggle-sfx-start"
+                  type="button"
+                  aria-keyshortcuts="M"
+                  class="bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-200 transition cursor-pointer"
+                >
+                  🔊 เสียงเกม: เปิด
+                </button>
+              </div>
+            </div>
+
+            <div class="flex gap-2" role="tablist">
+              <button
+                id="tab-home"
+                type="button"
+                role="tab"
+                aria-selected="true"
+                class="flex-1 py-2 px-3 rounded-xl text-sm font-bold bg-amber-500 text-slate-950 transition cursor-pointer"
+              >
+                🏠 หน้าหลัก
+              </button>
+              <button
+                id="tab-shop"
+                type="button"
+                role="tab"
+                aria-selected="false"
+                class="flex-1 py-2 px-3 rounded-xl text-sm font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 transition cursor-pointer"
+              >
+                🛒 คลังอาวุธ &amp; อัปเกรด
+              </button>
+            </div>
+          </div>
+
+          <!-- Scrollable Modal Body -->
+          <div class="p-4 sm:p-5 overflow-y-auto flex-1">
+            <!-- Panel Home -->
+            <div id="panel-home" class="space-y-4">
+              <!-- Best Records -->
+              <div class="grid grid-cols-2 gap-3">
+                <div class="bg-slate-800/75 border border-slate-700 rounded-xl p-3 text-center">
+                  <div class="text-xs text-slate-400">สถิติสูงสุด (วัน)</div>
+                  <div id="best-day" class="text-xl font-extrabold text-amber-400">0</div>
+                </div>
+                <div class="bg-slate-800/75 border border-slate-700 rounded-xl p-3 text-center">
+                  <div class="text-xs text-slate-400">กำจัดซอมบีสูงสุด</div>
+                  <div id="best-kills" class="text-xl font-extrabold text-rose-400">0</div>
+                </div>
+              </div>
+
+              <!-- Difficulty Selection -->
+              <div>
+                <div class="text-xs sm:text-sm font-semibold text-slate-300 mb-2">เลือกระดับความยาก:</div>
+                <div class="grid grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    data-diff="normal"
+                    class="diff-btn active bg-emerald-600/25 border-2 border-emerald-400 text-emerald-200 rounded-xl py-2.5 px-2 text-center cursor-pointer"
+                  >
+                    <div class="text-sm font-bold">ปกติ</div>
+                    <div class="text-[11px] text-emerald-300/80">สมดุล</div>
+                  </button>
+                  <button
+                    type="button"
+                    data-diff="hard"
+                    class="diff-btn bg-slate-800/80 border border-slate-700 text-slate-300 hover:border-amber-400/60 rounded-xl py-2.5 px-2 text-center cursor-pointer"
+                  >
+                    <div class="text-sm font-bold">ยาก</div>
+                    <div class="text-[11px] text-amber-300/80">ซอมบีอึดขึ้น</div>
+                  </button>
+                  <button
+                    type="button"
+                    data-diff="nightmare"
+                    class="diff-btn bg-slate-800/80 border border-slate-700 text-slate-300 hover:border-rose-400/60 rounded-xl py-2.5 px-2 text-center cursor-pointer"
+                  >
+                    <div class="text-sm font-bold">ฝันร้าย</div>
+                    <div class="text-[11px] text-rose-300/80">ท้าทายสุดขีด</div>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Accessibility & Audio Quick Toggles -->
+              <div class="grid grid-cols-2 gap-2">
+                <button
+                  id="btn-toggle-aim-start"
+                  type="button"
+                  aria-pressed="true"
+                  aria-keyshortcuts="A"
+                  class="bg-emerald-600/20 hover:bg-emerald-600/35 border border-emerald-500/50 rounded-xl py-2 px-3 text-xs sm:text-sm font-semibold text-emerald-200 transition cursor-pointer"
+                >
+                  🎯 เล็งอัตโนมัติ: เปิด
+                </button>
+                <button
+                  id="btn-toggle-bgm-start"
+                  type="button"
+                  aria-pressed="true"
+                  aria-keyshortcuts="B"
+                  class="bg-indigo-600/20 hover:bg-indigo-600/35 border border-indigo-400/50 rounded-xl py-2 px-3 text-xs sm:text-sm font-semibold text-indigo-200 transition cursor-pointer"
+                >
+                  🎵 เพลงพื้นหลัง: เปิด
+                </button>
+              </div>
+
+              <!-- Action Buttons -->
+              <div class="space-y-2.5 pt-1">
+                <button
+                  id="btn-start-game"
+                  type="button"
+                  class="btn-start-hero w-full py-3.5 px-6 rounded-2xl bg-gradient-to-r from-rose-600 via-red-500 to-orange-500 text-white font-extrabold text-lg shadow-xl cursor-pointer"
+                >
+                  🔥 เริ่มป้องกันบ้าน!
+                </button>
+                <button
+                  id="btn-open-howto"
+                  type="button"
+                  class="w-full py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-semibold text-sm transition cursor-pointer"
+                >
+                  📖 วิธีเล่น &amp; คีย์ลัด (ทดสอบเสียง 3 มิติ)
+                </button>
+              </div>
+            </div>
+
+            <!-- Panel Shop (Hosts #shared-shop-items when in menu) -->
+            <div id="panel-shop" class="hidden space-y-4">
+              <div id="shared-shop-items" class="space-y-4">
+                <div class="flex items-center justify-between bg-slate-800/80 border border-slate-700 rounded-xl px-3.5 py-2">
+                  <span class="text-sm text-slate-300 font-medium">เงินทุนที่มีอยู่</span>
+                  <span class="text-base font-extrabold text-emerald-400">💰 <span id="shop-money">0</span></span>
+                </div>
+
+                <!-- Base & Combat Upgrades -->
+                <div>
+                  <h3 class="text-xs sm:text-sm font-bold text-amber-300 uppercase tracking-wider mb-2">อัปเกรดฐานและอุปกรณ์</h3>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <button
+                      id="btn-repair"
+                      type="button"
+                      class="btn-upgrade flex items-center justify-between bg-slate-800/90 hover:bg-slate-800 border border-slate-700 rounded-xl p-3 text-left cursor-pointer"
+                    >
+                      <div>
+                        <div class="text-sm font-bold text-rose-300">🔧 ซ่อมแซมบ้าน</div>
+                        <div id="desc-repair" class="text-xs text-slate-400">ฟื้นฟูพลังชีวิตบ้าน +40</div>
+                      </div>
+                      <span id="cost-repair" class="text-xs font-extrabold bg-emerald-500/20 text-emerald-300 px-2.5 py-1 rounded-lg">💰 50</span>
+                    </button>
+
+                    <button
+                      id="btn-fence"
+                      type="button"
+                      class="btn-upgrade flex items-center justify-between bg-slate-800/90 hover:bg-slate-800 border border-slate-700 rounded-xl p-3 text-left cursor-pointer"
+                    >
+                      <div>
+                        <div class="text-sm font-bold text-sky-300">🛡️ รั้วป้องกัน <span id="lvl-fence" class="text-xs text-slate-400">Lv.0</span></div>
+                        <div class="text-xs text-slate-400">สร้าง/เพิ่มความทนทานรั้ว</div>
+                      </div>
+                      <span id="cost-fence" class="text-xs font-extrabold bg-emerald-500/20 text-emerald-300 px-2.5 py-1 rounded-lg">💰 80</span>
+                    </button>
+
+                    <button
+                      id="btn-wall"
+                      type="button"
+                      class="btn-upgrade flex items-center justify-between bg-slate-800/90 hover:bg-slate-800 border border-slate-700 rounded-xl p-3 text-left cursor-pointer"
+                    >
+                      <div>
+                        <div class="text-sm font-bold text-amber-300">🧱 เสริมกำแพงบ้าน <span id="lvl-wall" class="text-xs text-slate-400">Lv.1</span></div>
+                        <div class="text-xs text-slate-400">เพิ่มพลังชีวิตสูงสุดของบ้าน</div>
+                      </div>
+                      <span id="cost-wall" class="text-xs font-extrabold bg-emerald-500/20 text-emerald-300 px-2.5 py-1 rounded-lg">💰 100</span>
+                    </button>
+
+                    <button
+                      id="btn-dmg"
+                      type="button"
+                      class="btn-upgrade flex items-center justify-between bg-slate-800/90 hover:bg-slate-800 border border-slate-700 rounded-xl p-3 text-left cursor-pointer"
+                    >
+                      <div>
+                        <div class="text-sm font-bold text-orange-300">💥 พลังโจมตี <span id="lvl-dmg" class="text-xs text-slate-400">Lv.1</span></div>
+                        <div class="text-xs text-slate-400">เพิ่มความแรงกระสุนทุกปืน</div>
+                      </div>
+                      <span id="cost-dmg" class="text-xs font-extrabold bg-emerald-500/20 text-emerald-300 px-2.5 py-1 rounded-lg">💰 75</span>
+                    </button>
+
+                    <button
+                      id="btn-turret"
+                      type="button"
+                      class="btn-upgrade flex items-center justify-between bg-slate-800/90 hover:bg-slate-800 border border-slate-700 rounded-xl p-3 text-left cursor-pointer"
+                    >
+                      <div>
+                        <div class="text-sm font-bold text-cyan-300">🤖 ป้อมปืนอัตโนมัติ <span id="lvl-turret" class="text-xs text-slate-400">Lv.0</span></div>
+                        <div class="text-xs text-slate-400">ช่วยยิงซอมบีอัตโนมัติ</div>
+                      </div>
+                      <span id="cost-turret" class="text-xs font-extrabold bg-emerald-500/20 text-emerald-300 px-2.5 py-1 rounded-lg">💰 150</span>
+                    </button>
+
+                    <button
+                      id="btn-mag"
+                      type="button"
+                      class="btn-upgrade flex items-center justify-between bg-slate-800/90 hover:bg-slate-800 border border-slate-700 rounded-xl p-3 text-left cursor-pointer"
+                    >
+                      <div>
+                        <div class="text-sm font-bold text-purple-300">📦 แม็กกาซีน <span id="lvl-mag" class="text-xs text-slate-400">Lv.1</span></div>
+                        <div class="text-xs text-slate-400">เพิ่มความจุกระสุนและรีโหลดไว</div>
+                      </div>
+                      <span id="cost-mag" class="text-xs font-extrabold bg-emerald-500/20 text-emerald-300 px-2.5 py-1 rounded-lg">💰 60</span>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Weapon Shop List -->
+                <div>
+                  <h3 class="text-xs sm:text-sm font-bold text-indigo-300 uppercase tracking-wider mb-2">คลังอาวุธ (กด 1-4 หรือ Q เพื่อสลับ)</h3>
+                  <div id="weapon-shop-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+                </div>
+              </div>
+
+              <button
+                id="btn-shop-start-now"
+                type="button"
+                class="w-full py-3 rounded-xl bg-gradient-to-r from-rose-600 to-orange-500 hover:brightness-110 text-white font-bold text-base shadow-lg transition cursor-pointer"
+              >
+                🔥 ออกไปลุยเลย!
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- End of Day Upgrade Modal -->
+      <div
+        id="upgrade-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="eod-title"
+        class="hidden absolute inset-0 z-30 bg-slate-950/88 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
+      >
+        <div class="w-full max-w-2xl max-h-full bg-slate-900 border border-emerald-500/50 rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+          <div class="px-5 py-3.5 bg-slate-800/90 border-b border-slate-700 flex items-center justify-between">
+            <div>
+              <h2 id="eod-title" class="text-lg sm:text-xl font-extrabold text-emerald-400">🌅 ผ่านพ้นคืนนี้ไปได้แล้ว!</h2>
+              <p id="eod-summary" class="text-xs sm:text-sm text-slate-300">เตรียมพร้อมและอัปเกรดฐานก่อนค่ำคืนถัดไป</p>
+            </div>
+          </div>
+
+          <div id="eod-shop-slot" class="p-4 sm:p-5 overflow-y-auto flex-1"></div>
+
+          <div class="px-5 py-3.5 bg-slate-900 border-t border-slate-700 flex flex-col sm:flex-row gap-2.5">
+            <button
+              id="btn-next-day"
+              type="button"
+              class="flex-1 py-3 px-5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:brightness-110 text-slate-950 font-extrabold text-base shadow-lg transition cursor-pointer"
+            >
+              ⚔️ ลุยวันถัดไป!
+            </button>
+            <button
+              id="btn-eod-menu"
+              type="button"
+              class="py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-semibold text-sm transition cursor-pointer"
+            >
+              🏠 กลับหน้าหลัก
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pause Modal -->
+      <div
+        id="pause-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="pause-title"
+        class="hidden absolute inset-0 z-40 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4"
+      >
+        <div class="w-full max-w-sm bg-slate-900 border border-slate-700 rounded-2xl p-6 shadow-2xl text-center space-y-4">
+          <h2 id="pause-title" class="text-2xl font-extrabold text-amber-300">⏸️ พักเกมชั่วคราว</h2>
+          <p class="text-sm text-slate-400">กด P หรือ Esc เพื่อเล่นต่อได้ทันที</p>
+          <div class="space-y-2.5 pt-2">
+            <button
+              id="btn-resume"
+              type="button"
+              class="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-base transition cursor-pointer"
+            >
+              ▶️ เล่นต่อ
+            </button>
+            <button
+              id="btn-pause-restart"
+              type="button"
+              class="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-semibold text-sm transition cursor-pointer"
+            >
+              🔄 เริ่มใหม่ตั้งแต่ต้น
+            </button>
+            <button
+              id="btn-pause-menu"
+              type="button"
+              class="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-rose-300 font-semibold text-sm transition cursor-pointer"
+            >
+              🏠 กลับหน้าหลัก
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- How-To-Play & Accessibility Modal -->
+      <div
+        id="howto-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="howto-title"
+        class="hidden absolute inset-0 z-40 bg-slate-950/90 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
+      >
+        <div class="w-full max-w-lg max-h-full bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+          <div class="px-5 py-3.5 bg-slate-800/90 border-b border-slate-700 flex items-center justify-between">
+            <h2 id="howto-title" class="text-lg font-extrabold text-amber-300">📖 วิธีเล่น &amp; ระบบเสียง 3 มิติ</h2>
+            <button
+              id="btn-close-howto"
+              type="button"
+              aria-label="ปิดหน้าต่างวิธีเล่น"
+              class="bg-slate-700 hover:bg-slate-600 text-slate-200 rounded-lg px-2.5 py-1 text-sm font-bold cursor-pointer"
+            >
+              ✕
+            </button>
+          </div>
+          <div class="p-5 overflow-y-auto space-y-3 text-sm text-slate-300 leading-relaxed">
+            <p><strong class="text-white">🎯 การยิง &amp; โหมดไร้สายตา (Eyes-Free):</strong> แตะตรงไหนบนหน้าจอก็ยิงโดนซอมบีที่ใกล้บ้านที่สุดอัตโนมัติ (เมื่อเปิดเล็งอัตโนมัติ) หรือกด <kbd class="px-1.5 py-0.5 bg-slate-800 border border-slate-600 rounded text-xs">Space</kbd> เพื่อยิงตัวใกล้สุด • ปัดลงบนหน้าจอหรือกด <kbd class="px-1.5 py-0.5 bg-slate-800 border border-slate-600 rounded text-xs">R</kbd> เพื่อรีโหลด</p>
+            <p><strong class="text-white">🎧 เสียง 3 มิติ &amp; เรดาร์:</strong> ใส่หูฟังเพื่อฟังทิศทางซอมบี ซ้าย-ขวา (เสียงคำรามและเสียงเรดาร์จะดังถี่ขึ้นเมื่อซอมบีเข้าใกล้บ้าน และเสียงเพลงจะหรี่ลงอัตโนมัติเมื่อมีเสียงพากย์)</p>
+            <p><strong class="text-white">⌨️ คีย์ลัด:</strong></p>
+            <ul class="list-disc list-inside space-y-1 text-xs sm:text-sm text-slate-300">
+              <li><kbd class="px-1.5 py-0.5 bg-slate-800 border border-slate-600 rounded text-xs">Space</kbd> — ยิงตัวที่ใกล้ที่สุด</li>
+              <li><kbd class="px-1.5 py-0.5 bg-slate-800 border border-slate-600 rounded text-xs">A</kbd> — เปิด/ปิดเล็งอัตโนมัติ (แตะตรงไหนก็ยิงโดนตัวใกล้สุด)</li>
+              <li><kbd class="px-1.5 py-0.5 bg-slate-800 border border-slate-600 rounded text-xs">R</kbd> — รีโหลดกระสุน (หรือปัดลงบนหน้าจอ)</li>
+              <li><kbd class="px-1.5 py-0.5 bg-slate-800 border border-slate-600 rounded text-xs">Q</kbd> หรือ <kbd class="px-1.5 py-0.5 bg-slate-800 border border-slate-600 rounded text-xs">1-4</kbd> — สลับปืน</li>
+              <li><kbd class="px-1.5 py-0.5 bg-slate-800 border border-slate-600 rounded text-xs">S</kbd> — ฟังสถานะปัจจุบันด้วยเสียง</li>
+              <li><kbd class="px-1.5 py-0.5 bg-slate-800 border border-slate-600 rounded text-xs">B</kbd> — เปิด/ปิดเพลงพื้นหลัง</li>
+              <li><kbd class="px-1.5 py-0.5 bg-slate-800 border border-slate-600 rounded text-xs">M</kbd> — เปิด/ปิดเสียงเกม</li>
+              <li><kbd class="px-1.5 py-0.5 bg-slate-800 border border-slate-600 rounded text-xs">P</kbd> / <kbd class="px-1.5 py-0.5 bg-slate-800 border border-slate-600 rounded text-xs">Esc</kbd> — พักเกม / ปิดหน้าต่าง</li>
+            </ul>
+          </div>
+          <div class="px-5 py-3.5 bg-slate-900 border-t border-slate-700 flex flex-wrap gap-2">
+            <button
+              id="btn-read-howto"
+              type="button"
+              class="flex-1 py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-sm transition cursor-pointer"
+            >
+              🗣️ อ่านวิธีเล่น
+            </button>
+            <button
+              id="btn-test-audio"
+              type="button"
+              class="flex-1 py-2.5 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm transition cursor-pointer"
+            >
+              🔊 ทดสอบเสียง 3 มิติ
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Game Over Modal -->
+      <div
+        id="gameover-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="gameover-title"
+        class="hidden absolute inset-0 z-40 bg-slate-950/90 backdrop-blur-sm flex items-center justify-center p-4"
+      >
+        <div class="w-full max-w-md bg-slate-900 border border-rose-500/60 rounded-2xl p-6 shadow-2xl text-center space-y-4">
+          <h2 id="gameover-title" class="text-2xl sm:text-3xl font-extrabold text-rose-500">💀 บ้านถูกทำลายแล้ว!</h2>
+          <p class="text-sm text-slate-300">ฝูงซอมบีบุกทะลวงแนวป้องกันเข้ามาได้</p>
+          <div class="grid grid-cols-2 gap-3 text-sm">
+            <div class="bg-slate-800/80 border border-slate-700 rounded-xl p-3">
+              <div class="text-xs text-slate-400">รอดชีวิตถึงวันที่</div>
+              <div id="go-day" class="text-xl font-extrabold text-amber-400">1</div>
+            </div>
+            <div class="bg-slate-800/80 border border-slate-700 rounded-xl p-3">
+              <div class="text-xs text-slate-400">กำจัดซอมบีรวม</div>
+              <div id="go-kills" class="text-xl font-extrabold text-rose-400">0</div>
+            </div>
+          </div>
+          <button
+            id="btn-restart"
+            type="button"
+            class="w-full py-3.5 rounded-xl bg-gradient-to-r from-rose-600 to-orange-500 hover:brightness-110 text-white font-extrabold text-base shadow-lg transition cursor-pointer"
+          >
+            🔄 เล่นใหม่อีกครั้ง
+          </button>
+        </div>
+      </div>
+    </main>
+
+    <!-- Bottom Footer Controls -->
+    <footer class="shrink-0 bg-slate-900/95 border-t border-slate-700/80 px-3 py-2 z-20">
+      <div class="flex flex-col gap-1.5">
+        <div class="flex flex-wrap items-center justify-center sm:justify-between gap-2">
+          <div class="flex flex-wrap items-center justify-center gap-2">
+            <button
+              id="btn-auto-shoot"
+              type="button"
+              class="bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-xl px-3 py-1.5 text-xs sm:text-sm font-semibold text-slate-200 transition cursor-pointer"
+            >
+              🎯 ยิงอัตโนมัติ: ปิด
+            </button>
+            <button
+              id="btn-toggle-aim"
+              type="button"
+              aria-pressed="true"
+              aria-keyshortcuts="A"
+              class="bg-emerald-600/20 hover:bg-emerald-600/35 border border-emerald-500/50 rounded-xl px-3 py-1.5 text-xs sm:text-sm font-semibold text-emerald-200 transition cursor-pointer"
+            >
+              🎯 เล็งอัตโนมัติ: เปิด
+            </button>
+            <button
+              id="btn-reload"
+              type="button"
+              aria-keyshortcuts="R"
+              class="bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/50 rounded-xl px-3 py-1.5 text-xs sm:text-sm font-semibold text-amber-200 transition cursor-pointer"
+            >
+              🔄 รีโหลด [R]
+            </button>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-center gap-2">
+            <button
+              id="btn-read-status"
+              type="button"
+              aria-keyshortcuts="S"
+              class="bg-indigo-600/25 hover:bg-indigo-600/40 border border-indigo-400/50 rounded-xl px-3 py-1.5 text-xs sm:text-sm font-semibold text-indigo-200 transition cursor-pointer"
+            >
+              📢 อ่านสถานะ [S]
+            </button>
+            <button
+              id="btn-toggle-tts"
+              type="button"
+              class="bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-xl px-3 py-1.5 text-xs sm:text-sm font-semibold text-slate-200 transition cursor-pointer"
+            >
+              🗣️ เสียงพากย์: เปิด
+            </button>
+            <button
+              id="btn-toggle-bgm"
+              type="button"
+              aria-pressed="true"
+              aria-keyshortcuts="B"
+              class="bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-xl px-3 py-1.5 text-xs sm:text-sm font-semibold text-slate-200 transition cursor-pointer"
+            >
+              🎵 เพลงพื้นหลัง: เปิด
+            </button>
+            <button
+              id="btn-toggle-sfx"
+              type="button"
+              aria-keyshortcuts="M"
+              class="bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-xl px-3 py-1.5 text-xs sm:text-sm font-semibold text-slate-200 transition cursor-pointer"
+            >
+              🔊 เสียงเกม: เปิด
+            </button>
+          </div>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Modular Scripts in Exact Dependency Order -->
+  <script src="js/config.js"></script>
+  <script src="js/accessibility.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/state.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>
