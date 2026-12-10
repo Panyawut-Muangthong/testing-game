@@ -228,6 +228,12 @@ function spawnZombie() {
     if (typeof AccessibilitySys !== 'undefined') {
       AccessibilitySys.speak('ระวัง! บอสซอมบีปรากฏตัวแล้ว!', true);
     }
+  } else if (
+    (typeId === 'tank' || Math.random() < 0.45) &&
+    typeof AudioSys !== 'undefined' &&
+    typeof AudioSys.playZombieGroan3D === 'function'
+  ) {
+    AudioSys.playZombieGroan3D(z);
   }
 }
 
@@ -1480,8 +1486,18 @@ function bindEvents() {
   });
 
   onClick('btn-test-audio', () => {
-    if (typeof AudioSys !== 'undefined' && typeof AudioSys.playShoot === 'function') {
-      AudioSys.playShoot(false, state.activeWeapon);
+    if (typeof AudioSys !== 'undefined') {
+      if (typeof AudioSys.playShoot === 'function') {
+        AudioSys.playShoot(false, state.activeWeapon);
+      }
+      if (typeof AudioSys.playZombieGroan3D === 'function') {
+        setTimeout(() => {
+          AudioSys.playZombieGroan3D({
+            type: 'normal',
+            x: canvas ? canvas.width * 0.75 : 600,
+          });
+        }, 350);
+      }
     }
     if (typeof AccessibilitySys !== 'undefined') {
       AccessibilitySys.speak('ทดสอบระบบเสียงและเสียงพากย์ภาษาไทย พร้อมใช้งาน', true);

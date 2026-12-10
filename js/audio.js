@@ -11,6 +11,11 @@ const AudioSys = {
     radarTimer: 0,
     groanTimer: 0,
     _noiseBuffer: null,
+    _zombieBuffer: null,
+    _zombieBufferLoading: false,
+    _zombieBufferFailed: false,
+    _zombieHtmlPool: [],
+    _activeGroans: 0,
     bgmEnabled: (() => {
         try {
             const saved = localStorage.getItem('zhd_bgm_enabled');
@@ -44,6 +49,8 @@ const AudioSys = {
         }
 
         this._ensureBGM();
+        this._ensureZombieHtmlPool();
+        this._preloadZombieSound();
         if (this.bgmEnabled && this.sfxEnabled && this.bgm) {
             this.bgm.volume = this._isDucked ? this.bgmDuckVolume : this.bgmNormalVolume;
             if (typeof state === 'undefined' || !state.isPaused) {
@@ -372,43 +379,195 @@ const AudioSys = {
         this._playTone('sine', freq, freq * 0.92, 0.14, vol, pan);
     },
 
-    playZombieGroan3D(zombie) {
-        if (!this._canPlaySFX() || !zombie) return;
+    _preloadZombieSound() {
+        if (this._zombieBuffer || this._zombieBufferLoading || !this.ctx) {
+            return;
+        }
+
+        // Priority 1: Decode embedded base64 MP3 (works 100% on file:// and http:// with zero CORS/autoplay issues)
+        if (typeof window !== 'undefined' && typeof window.ZOMBIE_MP3_BASE64 === 'string' && window.ZOMBIE_MP3_BASE64.length > 0) {
+            this._zombieBufferLoading = true;
+            try {
+                const binary = atob(window.ZOMBIE_MP3_BASE64);
+                const bytes = new Uint8Array(binary.length);
+                for (let i = 0; i < binary.length; i++) {
+                    bytes[i] = binary.charCodeAt(i);
+                }
+                this.ctx.decodeAudioData(
+                    bytes.buffer,
+                    (decoded) => {
+                        this._zombieBuffer = decoded;
+                        this._zombieBufferLoading = false;
+                    },
+                    () => {
+                        this._zombieBufferLoading = false;
+                        this._zombieBufferFailed = true;
+                        this._ensureZombieHtmlPool();
+                    }
+                );
+                return;
+            } catch (e) {
+                this._zombieBufferLoading = false;
+            }
+        }
+
+        if (typeof window !== 'undefined' && window.location && window.location.protocol === 'file:') {
+            this._zombieBufferFailed = true;
+            this._ensureZombieHtmlPool();
+            return;
+        }
+        if (this._zombieBufferFailed || typeof fetch !== 'function') {
+            return;
+        }
+        this._zombieBufferLoading = true;
+        fetch('assets/zombie.mp3')
+            .then((res) => {
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                return res.arrayBuffer();
+            })
+            .then((arr) => this.ctx.decodeAudioData(arr))
+            .then((decoded) => {
+                this._zombieBuffer = decoded;
+                this._zombieBufferLoading = false;
+            })
+            .catch(() => {
+                // Likely file:// CORS restriction; fallback to HTMLAudioElement pool
+                this._zombieBufferLoading = false;
+                this._zombieBufferFailed = true;
+                this._ensureZombieHtmlPool();
+            });
+    },
+
+    _ensureZombieHtmlPool() {
+        if (this._zombieHtmlPool.length > 0 || typeof Audio === 'undefined') return;
+        for (let i = 0; i < 4; i++) {
+            try {
+                const a = new Audio('assets/zombie.mp3');
+                a.preload = 'auto';
+                this._zombieHtmlPool.push({ audio: a, busyUntil: 0 });
+            } catch (e) {}
+        }
+    },
+
+    _getZombieVoiceParams(zombie) {
+        const type = zombie.type || 'normal';
+        if (typeof zombie._voicePitch !== 'number') {
+            if (type === 'boss') {
+                zombie._voicePitch = 0.58 + Math.random() * 0.08;
+            } else if (type === 'tank') {
+                zombie._voicePitch = 0.72 + Math.random() * 0.1;
+            } else if (type === 'fast') {
+                zombie._voicePitch = 1.22 + Math.random() * 0.18;
+            } else {
+                zombie._voicePitch = 0.9 + Math.random() * 0.18;
+            }
+        }
+
         const pan = this._getPan(zombie.x);
 
-        let distFactor = 0.7;
-        if (typeof canvas !== 'undefined' && canvas && canvas.height > 0 && typeof zombie.y === 'number') {
-            const houseTop =
-                typeof getHouseRect === 'function' ? getHouseRect().y : canvas.height - 80;
-            const distRatio = Math.max(0, Math.min(1, (houseTop - zombie.y) / Math.max(1, houseTop)));
-            distFactor = 1.0 - distRatio * 0.65;
+        let distFactor = 0.85;
+        if (typeof canvas !== 'undefined' && canvas && canvas.width > 0 && typeof zombie.x === 'number') {
+            const fenceX =
+                typeof getFenceRect === 'function' ? getFenceRect().x + getFenceRect().w : 140;
+            const maxDist = Math.max(1, canvas.width - fenceX);
+            const distRatio = Math.max(0, Math.min(1, (zombie.x - fenceX) / maxDist));
+            distFactor = 1.0 - distRatio * 0.45;
         }
 
-        const type = zombie.type || 'normal';
-        let baseFreq = 115 + Math.random() * 25;
-        let endFreq = 72;
-        let dur = 0.36;
-        let vol = 0.13 * distFactor;
+        const typeVol =
+            type === 'boss' ? 1.0 : type === 'tank' ? 0.9 : type === 'fast' ? 0.78 : 0.85;
 
-        if (type === 'boss') {
-            baseFreq = 70 + Math.random() * 14;
-            endFreq = 42;
-            dur = 0.55;
-            vol = 0.22 * distFactor;
-        } else if (type === 'tank') {
-            baseFreq = 84 + Math.random() * 16;
-            endFreq = 50;
-            dur = 0.45;
-            vol = 0.17 * distFactor;
-        } else if (type === 'fast') {
-            baseFreq = 180 + Math.random() * 40;
-            endFreq = 120;
-            dur = 0.25;
-            vol = 0.11 * distFactor;
+        return {
+            pitch: zombie._voicePitch,
+            pan,
+            volume: Math.min(1.0, typeVol * distFactor),
+            type,
+        };
+    },
+
+    playZombieGroan3D(zombie) {
+        if (!this._canPlaySFX() || !zombie) return;
+        if (this._activeGroans >= 4) return;
+
+        if (!this._zombieBuffer && !this._zombieBufferLoading && !this._zombieBufferFailed) {
+            this._preloadZombieSound();
         }
 
-        this._playTone('sawtooth', baseFreq, endFreq, dur, vol, pan);
-        this._playNoise(dur * 0.85, 'bandpass', baseFreq * 3.5, baseFreq * 2, vol * 0.55, pan);
+        const { pitch, pan, volume } = this._getZombieVoiceParams(zombie);
+
+        // Tier 1: Web Audio API decoded buffer (supports 3D stereo pan, pitch, & random clip slicing)
+        if (this._zombieBuffer && this.ctx) {
+            const ctx = this.ctx;
+            const buf = this._zombieBuffer;
+            const clipDur = Math.min(buf.duration, 1.4 + Math.random() * 0.8);
+            const maxOffset = Math.max(0, buf.duration - clipDur);
+            const offset = maxOffset > 0 ? Math.random() * maxOffset : 0;
+
+            const src = ctx.createBufferSource();
+            src.buffer = buf;
+            src.playbackRate.setValueAtTime(pitch, ctx.currentTime);
+
+            const gain = ctx.createGain();
+            const now = ctx.currentTime;
+            const realDur = clipDur / Math.max(0.4, pitch);
+            gain.gain.setValueAtTime(0.001, now);
+            gain.gain.linearRampToValueAtTime(volume, now + 0.05);
+            gain.gain.setValueAtTime(volume, Math.max(now + 0.08, now + realDur - 0.22));
+            gain.gain.exponentialRampToValueAtTime(0.001, now + realDur);
+
+            const out = this._createOutputNode(pan);
+            src.connect(gain);
+            gain.connect(out);
+
+            this._activeGroans += 1;
+            src.onended = () => {
+                this._activeGroans = Math.max(0, this._activeGroans - 1);
+            };
+            src.start(now, offset, clipDur);
+            return;
+        }
+
+        // Tier 2: HTMLAudioElement pool fallback (works even on file:// without CORS)
+        this._ensureZombieHtmlPool();
+        const nowMs = Date.now();
+        const slot = this._zombieHtmlPool.find((s) => nowMs >= s.busyUntil);
+        if (slot) {
+            const a = slot.audio;
+            const clipMs = 1600;
+            slot.busyUntil = nowMs + clipMs + 100;
+            this._activeGroans += 1;
+            try {
+                a.preservesPitch = false;
+                a.mozPreservesPitch = false;
+                a.webkitPreservesPitch = false;
+                a.playbackRate = pitch;
+                a.volume = Math.max(0.15, Math.min(1, volume));
+                if (a.readyState >= 1 && Number.isFinite(a.duration) && a.duration > 1.8) {
+                    a.currentTime = Math.random() * (a.duration - 1.6);
+                } else {
+                    a.currentTime = 0;
+                }
+                const p = a.play();
+                if (p && typeof p.catch === 'function') p.catch(() => {});
+                setTimeout(() => {
+                    try {
+                        a.pause();
+                    } catch (e) {}
+                    this._activeGroans = Math.max(0, this._activeGroans - 1);
+                }, clipMs);
+                return;
+            } catch (e) {
+                this._activeGroans = Math.max(0, this._activeGroans - 1);
+            }
+        }
+
+        // Tier 3: Procedural synth fallback if asset hasn't loaded yet
+        const baseFreq = 115 * pitch;
+        const endFreq = 72 * pitch;
+        const dur = 0.36;
+        const synthVol = 0.16 * (volume / 0.45);
+        this._playTone('sawtooth', baseFreq, endFreq, dur, synthVol, pan);
+        this._playNoise(dur * 0.85, 'bandpass', baseFreq * 3.5, baseFreq * 2, synthVol * 0.55, pan);
     }
 };
 
