@@ -111,19 +111,25 @@ function updateHUD() {
   setText('hud-weapon-name', `${stats.icon} ${stats.name.split(' ')[0]}`);
   setText('hud-money', state.money);
 
-  const autoBtn = $('btn-auto-shoot');
-  if (autoBtn) {
-    autoBtn.setAttribute('aria-pressed', state.autoShoot ? 'true' : 'false');
+  const autoShootTargets = [
+    { id: 'btn-auto-shoot', suffix: ' [F]' },
+    { id: 'btn-auto-shoot-hud', suffix: '' },
+    { id: 'btn-auto-shoot-start', suffix: '' },
+  ];
+  autoShootTargets.forEach(({ id, suffix }) => {
+    const btn = $(id);
+    if (!btn) return;
+    btn.setAttribute('aria-pressed', state.autoShoot ? 'true' : 'false');
     if (state.autoShoot) {
-      autoBtn.classList.add('ring-2', 'ring-amber-400', 'bg-amber-600', 'text-white');
-      autoBtn.classList.remove('bg-slate-800', 'text-slate-200');
-      autoBtn.textContent = '🎯 ยิงอัตโนมัติ: เปิด';
+      btn.classList.add('ring-2', 'ring-amber-400', 'bg-amber-600', 'text-white');
+      btn.classList.remove('bg-slate-800', 'text-slate-200');
+      btn.textContent = `⚡ ยิงอัตโนมัติ: เปิด${suffix}`;
     } else {
-      autoBtn.classList.remove('ring-2', 'ring-amber-400', 'bg-amber-600', 'text-white');
-      autoBtn.classList.add('bg-slate-800', 'text-slate-200');
-      autoBtn.textContent = '🎯 ยิงอัตโนมัติ: ปิด';
+      btn.classList.remove('ring-2', 'ring-amber-400', 'bg-amber-600', 'text-white');
+      btn.classList.add('bg-slate-800', 'text-slate-200');
+      btn.textContent = `⚡ ยิงอัตโนมัติ: ปิด${suffix}`;
     }
-  }
+  });
 }
 
 function showBanner(text) {
@@ -332,6 +338,7 @@ function startDay(dayNum) {
 
   hideAllModals();
   updateHUD();
+  SaveSys.saveGame('playing');
   showBanner(`วันที่ ${dayNum} — ระวังฝูงซอมบี้!`);
 
   if (typeof AccessibilitySys !== 'undefined') {
@@ -467,10 +474,11 @@ function completeDay() {
   state.money += dayBonus;
 
   StatsSys.saveRecord(state.day, state.kills);
+  SaveSys.saveGame('upgrade');
   moveShopItemsToEOD();
   refreshShopUI();
 
-  setText('eod-summary', `ได้รับโบนัส +💰 ${dayBonus} • เงินทุนรวม 💰 ${state.money}`);
+  setText('eod-summary', `ได้รับโบนัส +💰 ${dayBonus} • เงินทุนรวม 💰 ${state.money} • 💾 บันทึกอัตโนมัติแล้ว`);
 
   setActiveModal('upgrade-modal');
 
@@ -490,6 +498,8 @@ function completeDay() {
 function triggerGameOver() {
   state.phase = 'gameover';
   StatsSys.saveRecord(state.day, state.kills);
+  SaveSys.clearSave();
+  updateSaveUI();
 
   setText('go-day', state.day);
   setText('go-kills', state.kills);
@@ -587,6 +597,7 @@ function renderWeaponShop() {
       btn.addEventListener('click', () => {
         equipWeapon(weaponId, true);
         refreshShopUI();
+        if (state.phase === 'upgrade') SaveSys.saveGame('upgrade');
       });
     } else {
       const canBuy = state.money >= def.buyCost;
@@ -605,6 +616,7 @@ function renderWeaponShop() {
           AudioSys.playCoin();
         }
         refreshShopUI();
+        if (state.phase === 'upgrade') SaveSys.saveGame('upgrade');
       });
     }
 
@@ -734,6 +746,13 @@ function handleUpgradePurchase(type) {
     AudioSys.playCoin();
   }
   refreshShopUI();
+  if (state.phase === 'upgrade') {
+    SaveSys.saveGame('upgrade');
+  }
+}
+
+function isAutoAimEnabled() {
+  return typeof AccessibilitySys !== 'undefined' && Boolean(AccessibilitySys.autoAimEnabled);
 }
 
 function update(dt) {
@@ -759,10 +778,6 @@ function update(dt) {
       updateHUD();
     }
   }
-
-function isAutoAimEnabled() {
-  return typeof AccessibilitySys !== 'undefined' && Boolean(AccessibilitySys.autoAimEnabled);
-}
 
   // Auto-shoot or touch hold firing
   if (touchState.isTouching) {
@@ -1238,12 +1253,49 @@ function bindEvents() {
     }
   };
 
+  onClick('btn-continue-game', () => {
+    const saved = SaveSys.loadRaw();
+    if (!saved || !SaveSys.applySave(saved)) return;
+    syncDifficultyUI(state.difficulty);
+
+    if (saved.phase === 'upgrade') {
+      state.phase = 'upgrade';
+      hideAllModals();
+      moveShopItemsToEOD();
+      refreshShopUI();
+      setText(
+        'eod-summary',
+        `เล่นต่อจากวันที่ ${state.day} • เงินทุนรวม 💰 ${state.money} • 💾 โหลดเซฟแล้ว`
+      );
+      setActiveModal('upgrade-modal');
+      updateHUD();
+      if (typeof AccessibilitySys !== 'undefined') {
+        AccessibilitySys.speak(
+          `โหลดเซฟสำเร็จ อยู่ที่หน้าอัปเกรดหลังจบวันที่ ${state.day} มีเงิน ${state.money} ดอลลาร์`,
+          true
+        );
+      }
+    } else {
+      startDay(state.day);
+    }
+  });
+
+  onClick('btn-delete-save', () => {
+    SaveSys.clearSave();
+    updateSaveUI();
+    if (typeof AccessibilitySys !== 'undefined') {
+      AccessibilitySys.speak('ลบข้อมูลเซฟเรียบร้อยแล้ว', true);
+    }
+  });
+
   onClick('btn-start-game', () => {
+    SaveSys.clearSave();
     resetGameState();
     startDay(1);
   });
 
   onClick('btn-shop-start-now', () => {
+    SaveSys.clearSave();
     resetGameState();
     startDay(1);
   });
@@ -1254,6 +1306,7 @@ function bindEvents() {
   });
 
   onClick('btn-restart', () => {
+    SaveSys.clearSave();
     resetGameState();
     startDay(1);
   });
@@ -1267,13 +1320,25 @@ function bindEvents() {
 
   onClick('btn-hud-weapon', () => cycleWeapon());
 
-  onClick('btn-auto-shoot', () => {
+  const toggleAutoShoot = () => {
     state.autoShoot = !state.autoShoot;
     updateHUD();
-    if (typeof AccessibilitySys !== 'undefined') {
-      AccessibilitySys.speak(state.autoShoot ? 'เปิดโหมดยิงอัตโนมัติ' : 'ปิดโหมดยิงอัตโนมัติ', true);
+    if (state.phase === 'playing' || state.phase === 'paused' || state.phase === 'upgrade') {
+      SaveSys.saveGame(state.phase === 'upgrade' ? 'upgrade' : 'playing');
     }
-  });
+    if (typeof AccessibilitySys !== 'undefined') {
+      AccessibilitySys.speak(
+        state.autoShoot
+          ? 'เปิดโหมดยิงอัตโนมัติ ระบบจะยิงซอมบีให้อัตโนมัติโดยไม่ต้องกดค้าง'
+          : 'ปิดโหมดยิงอัตโนมัติ',
+        true
+      );
+    }
+  };
+
+  onClick('btn-auto-shoot', toggleAutoShoot);
+  onClick('btn-auto-shoot-hud', toggleAutoShoot);
+  onClick('btn-auto-shoot-start', toggleAutoShoot);
 
   onClick('btn-reload', () => startReload(false));
 
@@ -1318,12 +1383,33 @@ function bindEvents() {
   onClick('btn-pause', () => togglePause());
   onClick('btn-resume', () => togglePause());
 
+  onClick('btn-save-game', () => {
+    const ok = SaveSys.saveGame('playing');
+    const btn = $('btn-save-game');
+    if (ok && btn) {
+      btn.textContent = '✅ บันทึกเกมเรียบร้อย!';
+      setTimeout(() => {
+        if ($('btn-save-game')) $('btn-save-game').textContent = '💾 บันทึกเกม';
+      }, 1800);
+    }
+    if (typeof AudioSys !== 'undefined' && typeof AudioSys.playCoin === 'function') {
+      AudioSys.playCoin();
+    }
+    if (typeof AccessibilitySys !== 'undefined') {
+      AccessibilitySys.speak(ok ? 'บันทึกเกมเรียบร้อยแล้ว' : 'ไม่สามารถบันทึกเกมได้', true);
+    }
+  });
+
   onClick('btn-pause-restart', () => {
+    SaveSys.clearSave();
     resetGameState();
     startDay(1);
   });
 
   const returnToMainMenu = () => {
+    if (state.phase === 'playing' || state.phase === 'paused' || state.phase === 'upgrade') {
+      SaveSys.saveGame(state.phase === 'upgrade' ? 'upgrade' : 'playing');
+    }
     state.phase = 'menu';
     state.isPaused = false;
     returnShopItemsToHome();
@@ -1331,6 +1417,7 @@ function bindEvents() {
     setActiveModal('start-modal');
     switchMainMenuTab('home', false);
     StatsSys.updateDisplay();
+    updateSaveUI();
   };
 
   onClick('btn-pause-menu', returnToMainMenu);
@@ -1458,6 +1545,20 @@ function bindEvents() {
       if (typeof AccessibilitySys !== 'undefined' && typeof AccessibilitySys.announceStatus === 'function') {
         AccessibilitySys.announceStatus();
       }
+    } else if (key === 'f') {
+      state.autoShoot = !state.autoShoot;
+      updateHUD();
+      if (state.phase === 'playing' || state.phase === 'paused' || state.phase === 'upgrade') {
+        SaveSys.saveGame(state.phase === 'upgrade' ? 'upgrade' : 'playing');
+      }
+      if (typeof AccessibilitySys !== 'undefined') {
+        AccessibilitySys.speak(
+          state.autoShoot
+            ? 'เปิดโหมดยิงอัตโนมัติ ระบบจะยิงซอมบีให้อัตโนมัติโดยไม่ต้องกดค้าง'
+            : 'ปิดโหมดยิงอัตโนมัติ',
+          true
+        );
+      }
     } else if (key === 'a') {
       if (typeof AccessibilitySys !== 'undefined' && typeof AccessibilitySys.toggleAutoAim === 'function') {
         AccessibilitySys.toggleAutoAim();
@@ -1478,12 +1579,46 @@ function bindEvents() {
   });
 
   window.addEventListener('resize', resizeCanvas);
+  window.addEventListener('beforeunload', () => {
+    if (state.phase === 'playing' || state.phase === 'paused' || state.phase === 'upgrade') {
+      SaveSys.saveGame(state.phase === 'upgrade' ? 'upgrade' : 'playing');
+    }
+  });
+}
+
+function syncDifficultyUI(diff) {
+  document.querySelectorAll('.diff-btn').forEach((b) => {
+    const active = b.getAttribute('data-diff') === diff;
+    b.setAttribute('aria-pressed', String(active));
+    b.classList.toggle('ring-2', active);
+    b.classList.toggle('ring-amber-400', active);
+  });
+}
+
+function updateSaveUI() {
+  const container = $('save-slot-container');
+  const continueBtn = $('btn-continue-game');
+  const summaryEl = $('save-summary');
+  if (!container || !continueBtn || !summaryEl) return;
+
+  const data = typeof SaveSys !== 'undefined' ? SaveSys.loadRaw() : null;
+  if (!data) {
+    container.classList.add('hidden');
+    return;
+  }
+
+  const diffLabel = (DIFFICULTY_SETTINGS[data.difficulty] || DIFFICULTY_SETTINGS.normal).label;
+  const displayDay = data.phase === 'upgrade' ? `${data.day} (อัปเกรด)` : `${data.day}`;
+  continueBtn.textContent = `▶️ เล่นต่อจากที่เซฟไว้ (วันที่ ${displayDay})`;
+  summaryEl.textContent = `💰 ${Math.floor(data.money || 0)} • ❤️ ${Math.ceil(data.hp || 0)}/${Math.ceil(data.maxHp || 100)} • ${diffLabel}`;
+  container.classList.remove('hidden');
 }
 
 window.onload = function () {
   resizeCanvas();
   resetGameState();
   StatsSys.updateDisplay();
+  updateSaveUI();
   renderWeaponShop();
   updateHUD();
 

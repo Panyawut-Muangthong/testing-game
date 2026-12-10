@@ -108,6 +108,144 @@ const StatsSys = {
   },
 };
 
+const SaveSys = {
+  KEY_SAVE: 'zhd_save_v1',
+
+  loadRaw() {
+    try {
+      const raw = localStorage.getItem(this.KEY_SAVE);
+      if (!raw) return null;
+      const data = JSON.parse(raw);
+      if (!data || typeof data !== 'object' || !Number.isFinite(data.day)) {
+        return null;
+      }
+      return data;
+    } catch (e) {
+      return null;
+    }
+  },
+
+  hasSave() {
+    return Boolean(this.loadRaw());
+  },
+
+  saveGame(phaseOverride = null) {
+    try {
+      const phaseToSave =
+        phaseOverride || (state.phase === 'upgrade' ? 'upgrade' : 'playing');
+      const payload = {
+        version: 1,
+        savedAt: Date.now(),
+        phase: phaseToSave,
+        difficulty: state.difficulty,
+        day: state.day,
+        money: state.money,
+        kills: state.kills,
+        hp: state.hp,
+        maxHp: state.maxHp,
+        fenceHp: state.fenceHp,
+        fenceMaxHp: state.fenceMaxHp,
+        fenceLevel: state.fenceLevel,
+        wallLevel: state.wallLevel,
+        dmgLevel: state.dmgLevel,
+        magLevel: state.magLevel,
+        turretLevel: state.turretLevel,
+        activeWeapon: state.activeWeapon,
+        unlockedWeapons: { ...state.unlockedWeapons },
+        weaponAmmo: { ...state.weaponAmmo, [state.activeWeapon]: state.ammo },
+        autoShoot: Boolean(state.autoShoot),
+      };
+      localStorage.setItem(this.KEY_SAVE, JSON.stringify(payload));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  },
+
+  applySave(data) {
+    if (!data || typeof data !== 'object') return false;
+    state.difficulty = DIFFICULTY_SETTINGS[data.difficulty]
+      ? data.difficulty
+      : 'normal';
+    state.day = Math.max(1, parseInt(data.day, 10) || 1);
+    state.money = Math.max(0, Number(data.money) || 0);
+    state.kills = Math.max(0, parseInt(data.kills, 10) || 0);
+    state.maxHp = Math.max(10, Number(data.maxHp) || 100);
+    state.hp = Math.min(state.maxHp, Math.max(1, Number(data.hp) || state.maxHp));
+    state.fenceMaxHp = Math.max(10, Number(data.fenceMaxHp) || 100);
+    state.fenceHp = Math.min(
+      state.fenceMaxHp,
+      Math.max(0, Number(data.fenceHp) || 0)
+    );
+    state.fenceLevel = Math.max(1, parseInt(data.fenceLevel, 10) || 1);
+    state.wallLevel = Math.max(1, parseInt(data.wallLevel, 10) || 1);
+    state.dmgLevel = Math.max(1, parseInt(data.dmgLevel, 10) || 1);
+    state.magLevel = Math.max(1, parseInt(data.magLevel, 10) || 1);
+    state.turretLevel = Math.max(0, parseInt(data.turretLevel, 10) || 0);
+    state.turretTimer = 0;
+
+    state.unlockedWeapons = {
+      pistol: true,
+      shotgun: Boolean(data.unlockedWeapons && data.unlockedWeapons.shotgun),
+      rifle: Boolean(data.unlockedWeapons && data.unlockedWeapons.rifle),
+      sniper: Boolean(data.unlockedWeapons && data.unlockedWeapons.sniper),
+    };
+    state.activeWeapon =
+      data.activeWeapon && state.unlockedWeapons[data.activeWeapon]
+        ? data.activeWeapon
+        : 'pistol';
+
+    const savedAmmo = data.weaponAmmo || {};
+    state.weaponAmmo = {
+      pistol: Number.isFinite(savedAmmo.pistol)
+        ? savedAmmo.pistol
+        : getWeaponMagSize('pistol'),
+      shotgun: Number.isFinite(savedAmmo.shotgun)
+        ? savedAmmo.shotgun
+        : getWeaponMagSize('shotgun'),
+      rifle: Number.isFinite(savedAmmo.rifle)
+        ? savedAmmo.rifle
+        : getWeaponMagSize('rifle'),
+      sniper: Number.isFinite(savedAmmo.sniper)
+        ? savedAmmo.sniper
+        : getWeaponMagSize('sniper'),
+    };
+
+    const stats = getActiveWeaponStats();
+    state.maxAmmo = stats.magSize;
+    const activeSavedAmmo = state.weaponAmmo[state.activeWeapon];
+    state.ammo = Math.min(
+      stats.magSize,
+      Math.max(0, Number.isFinite(activeSavedAmmo) ? activeSavedAmmo : stats.magSize)
+    );
+    state.weaponAmmo[state.activeWeapon] = state.ammo;
+    state.autoShoot = Boolean(data.autoShoot);
+
+    state.isReloading = false;
+    state.reloadTimer = 0;
+    state.reloadDuration = stats.reloadTime;
+    state.fireCooldown = 0;
+    state.zombies = [];
+    state.bullets = [];
+    state.particles = [];
+    state.floatingTexts = [];
+    state.screenShake = 0;
+    state.muzzleFlash = 0;
+    state.playerAngle = 0;
+    state.isPaused = false;
+    state.day1Taunting = false;
+    return true;
+  },
+
+  clearSave() {
+    try {
+      localStorage.removeItem(this.KEY_SAVE);
+    } catch (e) {
+      // Ignore storage errors
+    }
+  },
+};
+
 function getWeaponMagSize(weaponId) {
   const def = WEAPON_DEFS[weaponId] || WEAPON_DEFS.pistol;
   const bonusPerLevel = Math.max(1, Math.round(def.baseMag * 0.25));

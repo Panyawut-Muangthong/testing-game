@@ -74,6 +74,17 @@
             <span class="text-[10px] text-indigo-300/80 hidden sm:inline">[Q]</span>
           </button>
 
+          <button
+            id="btn-auto-shoot-hud"
+            type="button"
+            aria-pressed="false"
+            aria-keyshortcuts="F"
+            title="เปิด/ปิดยิงอัตโนมัติ (ไม่ต้องกดค้าง)"
+            class="bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-lg px-2.5 py-1 text-xs sm:text-sm font-semibold text-slate-200 transition cursor-pointer"
+          >
+            ⚡ ยิงอัตโนมัติ: ปิด
+          </button>
+
           <div class="bg-emerald-500/15 border border-emerald-500/40 rounded-lg px-2.5 py-1 text-xs sm:text-sm flex items-center gap-1">
             <span>💰</span>
             <span id="hud-money" class="font-bold text-emerald-300">0</span>
@@ -217,7 +228,16 @@
               </div>
 
               <!-- Accessibility & Audio Quick Toggles -->
-              <div class="grid grid-cols-2 gap-2">
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <button
+                  id="btn-auto-shoot-start"
+                  type="button"
+                  aria-pressed="false"
+                  aria-keyshortcuts="F"
+                  class="bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-xl py-2 px-3 text-xs sm:text-sm font-semibold text-slate-200 transition cursor-pointer"
+                >
+                  ⚡ ยิงอัตโนมัติ: ปิด
+                </button>
                 <button
                   id="btn-toggle-aim-start"
                   type="button"
@@ -240,6 +260,25 @@
 
               <!-- Action Buttons -->
               <div class="space-y-2.5 pt-1">
+                <div id="save-slot-container" class="hidden space-y-2 bg-emerald-950/35 border border-emerald-500/40 rounded-2xl p-2.5">
+                  <button
+                    id="btn-continue-game"
+                    type="button"
+                    class="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:brightness-110 text-slate-950 font-extrabold text-base shadow-lg transition cursor-pointer"
+                  >
+                    ▶️ เล่นต่อจากที่เซฟไว้
+                  </button>
+                  <div class="flex items-center justify-between gap-2 px-1">
+                    <span id="save-summary" class="text-xs text-emerald-200/90 font-medium truncate"></span>
+                    <button
+                      id="btn-delete-save"
+                      type="button"
+                      class="shrink-0 text-xs text-rose-300 hover:text-rose-200 bg-rose-950/50 hover:bg-rose-900/60 border border-rose-500/40 rounded-lg px-2.5 py-1 font-semibold transition cursor-pointer"
+                    >
+                      🗑️ ลบเซฟ
+                    </button>
+                  </div>
+                </div>
                 <button
                   id="btn-start-game"
                   type="button"
@@ -419,6 +458,13 @@
               ▶️ เล่นต่อ
             </button>
             <button
+              id="btn-save-game"
+              type="button"
+              class="w-full py-2.5 rounded-xl bg-sky-600/25 hover:bg-sky-600/40 border border-sky-400/50 text-sky-200 font-bold text-sm transition cursor-pointer"
+            >
+              💾 บันทึกเกม
+            </button>
+            <button
               id="btn-pause-restart"
               type="button"
               class="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-semibold text-sm transition cursor-pointer"
@@ -462,6 +508,7 @@
             <p><strong class="text-white">⌨️ คีย์ลัด:</strong></p>
             <ul class="list-disc list-inside space-y-1 text-xs sm:text-sm text-slate-300">
               <li><kbd class="px-1.5 py-0.5 bg-slate-800 border border-slate-600 rounded text-xs">Space</kbd> — ยิงตัวที่ใกล้ที่สุด</li>
+              <li><kbd class="px-1.5 py-0.5 bg-slate-800 border border-slate-600 rounded text-xs">F</kbd> — เปิด/ปิดยิงอัตโนมัติ (ไม่ต้องกดหน้าจอค้าง)</li>
               <li><kbd class="px-1.5 py-0.5 bg-slate-800 border border-slate-600 rounded text-xs">A</kbd> — เปิด/ปิดเล็งอัตโนมัติ (แตะตรงไหนก็ยิงโดนตัวใกล้สุด)</li>
               <li><kbd class="px-1.5 py-0.5 bg-slate-800 border border-slate-600 rounded text-xs">R</kbd> — รีโหลดกระสุน (หรือปัดลงบนหน้าจอ)</li>
               <li><kbd class="px-1.5 py-0.5 bg-slate-800 border border-slate-600 rounded text-xs">Q</kbd> หรือ <kbd class="px-1.5 py-0.5 bg-slate-800 border border-slate-600 rounded text-xs">1-4</kbd> — สลับปืน</li>
@@ -530,9 +577,11 @@
             <button
               id="btn-auto-shoot"
               type="button"
+              aria-pressed="false"
+              aria-keyshortcuts="F"
               class="bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-xl px-3 py-1.5 text-xs sm:text-sm font-semibold text-slate-200 transition cursor-pointer"
             >
-              🎯 ยิงอัตโนมัติ: ปิด
+              ⚡ ยิงอัตโนมัติ: ปิด [F]
             </button>
             <button
               id="btn-toggle-aim"
